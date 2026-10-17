@@ -361,6 +361,38 @@ describe('gh-account-guard', () => {
       }
     })
 
+    test('a heredoc body behind a quoted delimiter is literal text, however it reads', OPTIONS, async ($, on) => {
+      setup(on, { remotes: A, active: 'acct-a' })
+      for (const command of [
+        // Markdown backticks around a gh command in a note being written: the case seen live on 2026-10-17.
+        "cat > notes.md <<'EOF'\nChecked with `gh api repos/owner-b/app/collaborators` (see issue 8).\nEOF",
+        'cat > notes.md <<"EOF"\n$(gh pr merge 1 -R owner-b/app)\nEOF',
+        "cat <<\\EOF\n`gh pr merge 1`\nEOF",
+        // `<<-` with a tab-indented terminator, and a body line that is not quite the delimiter.
+        "cat <<-'EOF'\n\tEOF2 `gh pr list`\n\tEOF",
+        // Two heredocs on one line, bodies in order.
+        "diff <(cat <<'A') <(cat <<'B')\n`gh pr merge 1`\nA\n$(git push)\nB",
+        // A body with parentheses and an apostrophe inside $(...): the span still ends at its own `)`.
+        `gh pr create -R owner-a/app --body "$(cat <<'EOF'\nIt's done (see \`gh pr 3\`).\nEOF\n)"`,
+      ]) {
+        expect((await $.tool.call(bash(command))).deny, command).toBeUndefined()
+      }
+    })
+
+    test('what is beside a heredoc is still read: the rest of its line, and the body when the delimiter is unquoted', OPTIONS, async ($, on) => {
+      setup(on, { remotes: A, active: 'acct-a' })
+      for (const [command, why] of [
+        ["cat <<'EOF' | gh pr create -R owner-b/app -F -\nbody\nEOF", NEEDS_B],
+        [`gh pr create -R owner-b/app --body "$(cat <<'EOF'\nIt's done (see \`gh pr 3\`).\nEOF\n)"`, NEEDS_B],
+        ['cat <<EOF\n$(gh pr merge 1)\nEOF', 'inside $(...)'],
+        ['cat <<EOF\nsee `git push origin main`\nEOF', 'inside $(...)'],
+        ["cat <<'EOF'\nbody\nEOF\ngh pr list -R owner-b/app", NEEDS_B],
+        ['gh pr list -R owner-b/app <<< "x"', NEEDS_B],
+      ] as const) {
+        expect((await $.tool.call(bash(command))).deny, command).toContain(why)
+      }
+    })
+
     test('gh or git push inside a nested shell, $(...) or xargs asks, even beside a target it can read', OPTIONS, async ($, on) => {
       setup(on, { remotes: A, active: 'acct-a' })
       for (const [command, why] of [

@@ -3,6 +3,10 @@
 All notable changes to the plugin and template are recorded here. The plugin version in
 `plugin/.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` moves together.
 
+## Mods - 2026-10-17
+
+**`gh-account-guard` 0.1.1: a heredoc body behind a quoted delimiter is no longer read as shell.** Seen live on 2026-10-17: a command writing a note with `cat > file <<'EOF'` whose text had Markdown backticks around a `gh api` command was held as "runs gh inside backticks", and the dialog came back dismissed, so the call failed. The lexer now reads `<<` and `<<-` delimiters, skips the body of a quoted one (`<<'EOF'`, `<<"EOF"`, `<<\EOF`) up to its terminator, and still reads `$(...)` and backticks in the body of an unquoted one, where the shell expands them. The `$(...)` span reader steps over quoted strings and heredoc bodies too, so a `)` in a PR body no longer ends the span early. Here-strings (`<<<`) are untouched. Two new tests, 12 cases; 52 pass.
+
 ## Mods - 2026-10-09
 
 **Three Claude Code mods under `mods/`, each its own plugin in the marketplace.** The SDLC plugin stays at 0.2.7 and is unchanged. `marketplace.json` lists the mods beside it; its `pluginRoot` is gone and the plugin's source is `./plugin` so the two roots can coexist.

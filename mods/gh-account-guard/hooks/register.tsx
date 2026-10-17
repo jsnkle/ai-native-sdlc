@@ -548,21 +548,37 @@ function lex(text: string): { segments: { sep: string; words: string[] }[]; span
     if (kept.length > 0 || next !== '\n') sep = next
     words = []
   }
-  /** The index just past the span that opens at `start` (`$(` or a backtick). */
+  /**
+   * The index just past the span that opens at `start` (`$(` or a backtick). Inside `$(...)`
+   * a quoted string or a heredoc body may hold a `)` that closes nothing, so both are stepped
+   * over; what they contain is read when the span's text is lexed on its own.
+   */
   const span = (start: number): number => {
     const tick = text[start] === '`'
     let depth = 0
+    const opened: Heredoc[] = []
     let i = tick ? start + 1 : start + 2
     for (; i < text.length; i += 1) {
       const c = text[i]
       if (c === '\\') i += 1
       else if (tick && c === '`') break
-      else if (!tick && c === '(') depth += 1
-      else if (!tick && c === ')' && depth-- === 0) break
+      else if (tick) continue
+      else if (c === "'") i = closingQuote(text, i)
+      else if (c === '"') {
+        for (i += 1; i < text.length && text[i] !== '"'; i += 1) if (text[i] === '\\') i += 1
+      } else if (isHeredocOperator(text, i)) {
+        const h = heredocOperator(text, i + 2)
+        opened.push(h)
+        i = h.next - 1
+      } else if (c === '\n' && opened.length > 0) i = pastHeredocBodies(text, i, opened.splice(0)) - 1
+      else if (c === '(') depth += 1
+      else if (c === ')' && depth-- === 0) break
     }
     spans.push(text.slice(tick ? start + 1 : start + 2, i))
     return i + 1
   }
+  /** Heredocs opened on the current line; their bodies follow the next newline. */
+  const pending: Heredoc[] = []
   for (let i = 0; i < text.length; ) {
     const c = text[i] ?? ''
     const next = text[i + 1] ?? ''
@@ -601,6 +617,12 @@ function lex(text: string): { segments: { sep: string; words: string[] }[]; span
     } else if (c === '#' && !inWord) {
       const end = text.indexOf('\n', i)
       i = end < 0 ? text.length : end
+    } else if (isHeredocOperator(text, i)) {
+      // `<<` and `<<-`: the delimiter is read here, the body after the line ends.
+      endWord()
+      const h = heredocOperator(text, i + 2)
+      pending.push(h)
+      i = h.next
     } else if (c === '>' || c === '<' || (c === '&' && next === '>')) {
       if (/^\d+$/.test(word)) inWord = false // a file descriptor: 2>
       endWord()
@@ -610,7 +632,20 @@ function lex(text: string): { segments: { sep: string; words: string[] }[]; span
       const two = c + next
       const op = two === '&&' || two === '||' ? two : two === '|&' ? '|' : c
       endSegment(op)
+      const newline = i
       i += two === '&&' || two === '||' || two === '|&' ? 2 : 1
+      if (c === '\n' && pending.length > 0) {
+        // A body behind a quoted delimiter (`<<'EOF'`) is literal text and nothing in it runs;
+        // behind an unquoted one the shell expands `$(...)` and backticks, so those are kept.
+        i = pastHeredocBodies(text, newline, pending.splice(0), (from, to) => {
+          for (let j = from; j < to; ) {
+            const ch = text[j]
+            if (ch === '\\') j += 2
+            else if ((ch === '$' && text[j + 1] === '(') || ch === '`') j = span(j)
+            else j += 1
+          }
+        })
+      }
     } else if (c === ' ' || c === '\t' || c === '(' || c === ')') {
       endWord()
       i += 1
@@ -622,6 +657,76 @@ function lex(text: string): { segments: { sep: string; words: string[] }[]; span
   }
   endSegment('')
   return { segments, spans }
+}
+
+// ---- Heredocs --------------------------------------------------------------
+
+interface Heredoc {
+  delim: string
+  /** `<<-`: leading tabs are stripped before a line is compared with the delimiter. */
+  strip: boolean
+  /** Any quoting on the delimiter makes the body literal: no expansion, nothing runs. */
+  quoted: boolean
+}
+
+/** True at `<<` or `<<-`, and not at a here-string's `<<<`. */
+function isHeredocOperator(text: string, at: number): boolean {
+  return text[at] === '<' && text[at + 1] === '<' && text[at + 2] !== '<' && text[at - 1] !== '<'
+}
+
+/** The delimiter that starts at `at` (just past `<<`), with its quoting removed. */
+function heredocOperator(text: string, at: number): Heredoc & { next: number } {
+  let i = at
+  const strip = text[i] === '-'
+  if (strip) i += 1
+  while (text[i] === ' ' || text[i] === '\t') i += 1
+  let delim = ''
+  let quoted = false
+  while (i < text.length && !/[\s;&|<>()]/.test(text[i] ?? '')) {
+    const c = text[i] ?? ''
+    if (c === "'" || c === '"') {
+      const end = text.indexOf(c, i + 1)
+      delim += text.slice(i + 1, end < 0 ? text.length : end)
+      quoted = true
+      i = end < 0 ? text.length : end + 1
+    } else if (c === '\\') {
+      delim += text[i + 1] ?? ''
+      quoted = true
+      i += 2
+    } else {
+      delim += c
+      i += 1
+    }
+  }
+  return { delim, strip, quoted, next: i }
+}
+
+/** The index of the quote that closes the one at `at`, or the end of the text. */
+function closingQuote(text: string, at: number): number {
+  const end = text.indexOf(text[at] ?? '', at + 1)
+  return end < 0 ? text.length : end
+}
+
+/**
+ * The index just past the bodies of `heredocs`, which begin after the newline at `newline`
+ * and end, each in turn, at a line equal to its delimiter. `onLine` sees every line of a
+ * body whose delimiter was unquoted, as a [from, to) range of `text`. A body that never
+ * ends runs to the end of the text.
+ */
+function pastHeredocBodies(text: string, newline: number, heredocs: Heredoc[], onLine?: (from: number, to: number) => void): number {
+  let i = newline + 1
+  for (const h of heredocs) {
+    while (i < text.length) {
+      const end = text.indexOf('\n', i)
+      const to = end < 0 ? text.length : end
+      const line = text.slice(i, to)
+      const from = i
+      i = end < 0 ? text.length : end + 1
+      if ((h.strip ? line.replace(/^\t+/, '') : line) === h.delim) break
+      if (!h.quoted) onLine?.(from, to)
+    }
+  }
+  return i
 }
 
 // ---- Options ---------------------------------------------------------------

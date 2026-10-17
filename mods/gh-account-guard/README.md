@@ -30,7 +30,7 @@ When Claude runs a shell command (the Bash or Monitor tool) that contains `gh` o
 - `gh api` uses `graphql`, writes without naming an owner, or sends its own `Authorization` header;
 - `gh` or `git push` runs inside `bash -c`, `eval`, `xargs`, `find -exec`, `ssh`, `$(...)` or backticks.
 
-Shell commands without `gh` or `git` in them aren't looked at. Commands that never touch an account's data pass: `gh auth status`, `gh --version`, `gh help`, `gh config`, `gh search`, `gh status`, `gh repo list`, `gh api user`, a plain `gh api` GET with no owner, and anything with `--help`. A mention in `echo`, `grep`, a comment or a quoted PR body passes too.
+Shell commands without `gh` or `git` in them aren't looked at. Commands that never touch an account's data pass: `gh auth status`, `gh --version`, `gh help`, `gh config`, `gh search`, `gh status`, `gh repo list`, `gh api user`, a plain `gh api` GET with no owner, and anything with `--help`. A mention in `echo`, `grep`, a comment or a quoted PR body passes too, and so does the body of a heredoc whose delimiter is quoted (`<<'EOF'`): that text is literal, so Markdown backticks around a `gh` command in a note being written are not a nested command. Behind an unquoted delimiter (`<<EOF`) the shell does expand `$(...)` and backticks, and the mod reads those.
 
 **Which repo owner.** For each `gh` or `git push` in the command:
 
@@ -68,7 +68,7 @@ The patterns it demonstrates:
 
 ## What this is not
 
-A seat belt against accidents, not a security boundary. The risk it covers is Claude running an ordinary `gh` or `git push` command while a stale account is active. It does not try to stop a command written to get past it. A text reader can't follow every shell trick: quoting a command word apart (`g'h' pr merge`), shell functions and aliases, scripts and sourced files, variables used as commands, and heredoc bodies. For a hard block, use [permission rules](https://code.claude.com/docs/en/settings).
+A seat belt against accidents, not a security boundary. The risk it covers is Claude running an ordinary `gh` or `git push` command while a stale account is active. It does not try to stop a command written to get past it. A text reader can't follow every shell trick: quoting a command word apart (`g'h' pr merge`), shell functions and aliases, scripts and sourced files, variables used as commands, and a heredoc body fed to something that runs it (`bash <<EOF`). For a hard block, use [permission rules](https://code.claude.com/docs/en/settings).
 
 ## Demo
 

@@ -1,6 +1,6 @@
 {
   "name": "gh-account-guard",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Asks before a gh or git push call runs on a GitHub account other than the one the repo's owner needs, and offers to switch.",
   "author": {
     "name": "jsnkle"
