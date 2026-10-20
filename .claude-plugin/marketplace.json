@@ -31,7 +31,7 @@
       "name": "gh-account-guard",
       "source": "./mods/gh-account-guard",
       "description": "Holds gh and git push calls whose repo owner needs a different GitHub account than the one the call would use, and offers to switch first.",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "author": {
         "name": "jsnkle"
       },

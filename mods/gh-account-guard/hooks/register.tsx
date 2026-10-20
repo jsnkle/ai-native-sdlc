@@ -289,7 +289,9 @@ function parse(command: string, session: Map<string, string>): Target[] {
     } else if (cmd === 'export' || cmd === 'unset') {
       for (const a of args) {
         const m = /^([A-Za-z_]\w*)(?:=([^]*))?$/.exec(a)
-        if (m !== null && (cmd === 'unset' || m[2] !== undefined)) exported.set(m[1] ?? '', cmd === 'unset' ? '' : m[2] ?? '')
+        if (m === null) continue
+        if (cmd === 'unset') exported.delete(m[1] ?? '') // gone, not empty: `--git-dir ''` is no repo
+        else if (m[2] !== undefined) exported.set(m[1] ?? '', m[2])
       }
     } else if (WRAPPERS.has(cmd)) {
       if (wraps(cmd, args)) targets.push({ kind: 'gh', ...scope, unclear: `it runs gh or git push through ${cmd}` })
@@ -394,7 +396,7 @@ function ghTarget(args: string[], ghRepo: string): GhTarget | null {
 /** git's own options before the subcommand: where it runs, and config that could change the push. */
 function gitCall(args: string[], start: string | null, gitDirEnv: string | undefined) {
   let dir = start
-  let gitDir = gitDirEnv
+  let gitDir = gitDirEnv === '' ? undefined : gitDirEnv // an empty GIT_DIR names no repo; read from the directory instead
   let unclear: string | undefined
   const opts: string[] = []
   let i = 0

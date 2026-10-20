@@ -109,6 +109,7 @@ No screenshot yet. The question reads like this (made-up names):
     - a slow pattern on long commands.
 
     The command is now read in one pass that respects quotes, and each finding has a test. The review also argued that no text reader can be safe against a command built to evade it. That is true, and out of scope (see What this is not).
+  - **Live use, 0.1.2.** A command that ran `unset GIT_DIR` before a bare `git push` was recorded as `GIT_DIR=` empty, and the lookup ran git with `--git-dir ''`, which git rejects as no repository; the mod then asked although the account was right. `unset` now removes the variable, and an empty `GIT_DIR` reads the repo from the directory. Found in the session that built GitSwarm's first commit.
   - **Tests.** Run with `claude plugin test` against stand-ins for git, `gh` and the question dialog (50 tests). Not yet tried in a live session.
 
 ## Run it

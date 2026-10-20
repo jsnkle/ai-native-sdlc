@@ -305,6 +305,15 @@ describe('gh-account-guard', () => {
       expect(w.runs).toContain('git -C /work/repo --git-dir /srv/x.git remote get-url --push --all origin')
     })
 
+    test('unset GIT_DIR is gone, not empty: a bare push after it reads the repo it runs in', OPTIONS, async ($, on) => {
+      const w = setup(on, { remotes: A, active: 'acct-a' })
+      expect((await $.tool.call(bash('export GIT_DIR=/tmp/lab/repo.git; unset GIT_DIR; cd /work/repo; git push'))).deny).toBeUndefined()
+      expect(w.runs).toContain('git -C /work/repo -C /work/repo rev-parse --abbrev-ref @{push}')
+      expect(w.runs.some(r => r.includes('--git-dir'))).toBe(false)
+      expect((await $.tool.call(bash("GIT_DIR= git push origin"))).deny).toBeUndefined()
+      expect(w.runs.filter(r => r.includes("--git-dir ''") || r.includes('--git-dir  '))).toEqual([])
+    })
+
     test('changing remotes or their config earlier in the command asks', OPTIONS, async ($, on) => {
       setup(on, { remotes: A, active: 'acct-a' })
       expect((await $.tool.call(bash(`git remote add x ${URL_A} && git push x main`))).deny).toContain('changes the git remotes')
