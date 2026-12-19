@@ -61,9 +61,12 @@ async function bandText($: Engine, surface: 'terminal' | 'desktop', over = {}) {
   const texts = await ui.findAll({ type: 'Text' })
   await ui.unmount()
 
-  const text = texts.map(t => t.text).join('')
-
-  return text === ENGINE ? '' : text
+  // The engine's own band is drawn beside the plugin's row (in 2.1.353 within the
+  // same tree), so leave its text out: what is left is the plugin's.
+  return texts
+    .map(t => t.text)
+    .filter(text => text !== ENGINE)
+    .join('')
 }
 
 for (const surface of ['terminal', 'desktop'] as const) {
