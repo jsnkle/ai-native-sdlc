@@ -61,7 +61,7 @@
       "name": "tasks-band",
       "source": "./mods/tasks-band",
       "description": "Draws done/total from the project TASKS.md and the next open item in a band above the prompt.",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "author": {
         "name": "jsnkle"
       },

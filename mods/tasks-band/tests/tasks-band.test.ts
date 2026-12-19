@@ -16,8 +16,9 @@ const TWO_OF_FIVE = [
 
 const ALL_DONE = ['- [x] one', '- [x] two', '  - [X] three'].join('\n')
 
-const PROPS = (over: { hasSurvey?: boolean; bodyColumns?: number } = {}) => ({
+const PROPS = (over: { hasSurvey?: boolean; bodyColumns?: number; maxRows?: number } = {}) => ({
   hasSurvey: false,
+  isCollapsed: false,
   isWorking: false,
   maxRows: 10,
   bodyColumns: 80,
@@ -69,6 +70,34 @@ async function bandText($: Engine, surface: 'terminal' | 'desktop', over = {}) {
     .join('')
 }
 
+type Drawn = { props?: Record<string, unknown>; part?: { plugin?: string }; children?: unknown[] }
+
+// The tree as drawn, to the elements the plugin's own hook drew (the engine's own band sits beside them).
+function ownElements(node: unknown, found: Drawn[] = []) {
+  if (typeof node !== 'object' || node === null) return found
+
+  const element = node as Drawn
+
+  if (element.part?.plugin === 'tasks-band') found.push(element)
+  for (const child of element.children ?? []) ownElements(child, found)
+
+  return found
+}
+
+// The row the plugin drew, as props rather than text: the harness reads the tree, not the paint.
+async function bandRows($: Engine, surface: 'terminal' | 'desktop', over = {}) {
+  const ui = await $.ui.mount({
+    plugin: 'tasks-band',
+    surface,
+    component: 'AbovePrompt',
+    props: PROPS(over),
+  })
+  const rows = ownElements(await ui.drawn())
+  await ui.unmount()
+
+  return rows
+}
+
 for (const surface of ['terminal', 'desktop'] as const) {
   describe(`tasks-band on ${surface}`, () => {
     test('no file draws nothing', async ($, on) => {
@@ -99,6 +128,54 @@ for (const surface of ['terminal', 'desktop'] as const) {
       expect(text).toContain('TASKS 5/5')
       expect(text).toContain('▓▓▓▓▓')
       expect(text).not.toContain('next')
+    })
+
+    // The space is a Box prop, not a character: it adds one blank row above the text and no Text.
+    test('the band has one blank row above it', async ($, on) => {
+      files(on, TWO_OF_FIVE)
+      await start($)
+      const rows = await bandRows($, surface)
+      expect(rows).toHaveLength(1)
+      expect(rows[0]?.props).toMatchObject({ paddingX: 1, paddingTop: 1 })
+      expect(rows[0]?.props?.marginTop).toBeUndefined()
+      expect(await bandText($, surface)).toBe(
+        'TASKS 2/5 ▓▓░░░  next: Install blast-radius from the playground clone',
+      )
+    })
+
+    test('the blank row is there when every item is done, too', async ($, on) => {
+      files(on, ALL_DONE)
+      await start($)
+      const rows = await bandRows($, surface)
+      expect(rows).toHaveLength(1)
+      expect(rows[0]?.props).toMatchObject({ paddingTop: 1 })
+    })
+
+    test('a band allowed one row keeps it for the text', async ($, on) => {
+      files(on, TWO_OF_FIVE)
+      await start($)
+      const rows = await bandRows($, surface, { maxRows: 1 })
+      expect(rows).toHaveLength(1)
+      expect(rows[0]?.props?.paddingTop ?? 0).toBe(0)
+      expect(await bandText($, surface, { maxRows: 1 })).toContain('TASKS 2/5')
+    })
+
+    test('no band, no blank row: nothing of the plugin is drawn', async ($, on) => {
+      const disk = files(on, undefined)
+      await start($)
+      expect(await bandRows($, surface)).toHaveLength(0)
+
+      disk.text = '# Notes\n- plain bullet\n'
+      await $.session.start({ cwd: '/work', surface: 'terminal', isInteractive: true })
+      expect(await bandRows($, surface)).toHaveLength(0)
+      expect(await bandText($, surface)).toBe('')
+    })
+
+    test('a survey leaves no blank row either', async ($, on) => {
+      files(on, TWO_OF_FIVE)
+      await start($)
+      expect(await bandRows($, surface, { hasSurvey: true })).toHaveLength(0)
+      expect(await bandText($, surface, { hasSurvey: true })).toBe('')
     })
 
     test('an Edit to TASKS.md refreshes the counts', async ($, on) => {

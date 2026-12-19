@@ -3,6 +3,10 @@
 All notable changes to the plugin and template are recorded here. The plugin version in
 `plugin/.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` moves together.
 
+## Mods - 2026-12-19
+
+**`tasks-band` 0.1.1: one blank row above the band.** The band sat directly under the last line of the conversation. It now has one blank row above it (`paddingTop` on the band's Box, a number of cells, so it is the same on every surface), drawn only when the band draws: with no file, no checkbox items, or a survey showing, nothing is drawn and there is no blank row. A band the engine allows a single row (`maxRows` 1) keeps that row for the text. Five new tests; the test helper now leaves the engine's own band text out, which on Claude Code 2.1.353 had made two width tests fail on both surfaces with no change to the mod. 46 pass.
+
 ## Mods - 2026-10-17
 
 **`gh-account-guard` 0.1.1: a heredoc body behind a quoted delimiter is no longer read as shell.** Seen live on 2026-10-17: a command writing a note with `cat > file <<'EOF'` whose text had Markdown backticks around a `gh api` command was held as "runs gh inside backticks", and the dialog came back dismissed, so the call failed. The lexer now reads `<<` and `<<-` delimiters, skips the body of a quoted one (`<<'EOF'`, `<<"EOF"`, `<<\EOF`) up to its terminator, and still reads `$(...)` and backticks in the body of an unquoted one, where the shell expands them. The `$(...)` span reader steps over quoted strings and heredoc bodies too, so a `)` in a PR body no longer ends the span early. Here-strings (`<<<`) are untouched. Two new tests, 12 cases; 52 pass.

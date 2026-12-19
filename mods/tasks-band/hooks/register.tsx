@@ -59,8 +59,14 @@ export const register: Register = (on, options) => {
     const room = e.props.bodyColumns - 2 - head.length - width - lead.length
     const shown = counts.next === null || room < 2 ? '' : truncate(counts.next, room)
 
+    // One blank row above, so the band does not touch the last line of the
+    // conversation. It is padding inside the band's own box, not a margin
+    // outside it, so it is part of the row's height on every surface. A band
+    // allowed a single row keeps that row for the text.
+    const gap = e.props.maxRows >= 2 ? 1 : 0
+
     return (
-      <Box paddingX={1}>
+      <Box paddingX={1} paddingTop={gap}>
         <Text bold>{head}</Text>
         <Text color="success">{'▓'.repeat(filled)}</Text>
         <Text dimColor>{'░'.repeat(width - filled)}</Text>

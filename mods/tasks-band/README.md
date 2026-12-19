@@ -10,6 +10,7 @@ A Claude Code mod that draws one thin band above the prompt showing how far thro
 
 - `done/total` and a short bar (one cell per item, up to 10 cells; a partly done list never shows as fully empty or full).
 - The text of the first unchecked item, cut with `…` to fit the band's width.
+- One blank row above the band, so it does not touch the last line of the conversation. It is part of the band, so when the band draws nothing there is no blank row either.
 - When every item is checked, the count and a full bar, with no "next".
 
 It counts lines that look like a markdown checkbox, nested or not: `- [ ]`, `- [x]`, `- [X]`, or the same with `*`, `+`, or a numbered marker (`1.` or `1)`). Everything else in the file is ignored.

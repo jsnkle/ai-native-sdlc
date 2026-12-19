@@ -1,6 +1,6 @@
 {
   "name": "tasks-band",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A thin band above the prompt that shows TASKS.md progress and the next unchecked item.",
   "types": "./types/index.d.ts",
   "userConfig": {
